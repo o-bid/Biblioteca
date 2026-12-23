@@ -51,6 +51,9 @@ public class AdminSeeder implements ApplicationRunner {
         }
 
         if (repository.existsByEmail(emailNormalizado)) {
+            log.info(
+                    "Administrador já existe para {}; a senha do .env não é reaplicada.",
+                    emailNormalizado);
             return;
         }
 

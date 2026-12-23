@@ -59,7 +59,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                     .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                    .requestMatchers("/api/auth/**").permitAll()
+                    .requestMatchers(
+                            HttpMethod.POST, "/api/auth/login", "/api/auth/cadastro")
+                    .permitAll()
 
                     .requestMatchers("/api/usuarios/**").hasRole("ADMIN")
 
