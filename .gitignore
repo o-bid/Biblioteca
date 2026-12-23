@@ -2,9 +2,12 @@
 # Arquivos de ambiente: nunca versione valores reais.
 # O .env.example é o único modelo que deve ser versionado (sem credenciais).
 # ---------------------------------------------------------------------------
-backend/src/.env
+.env
 .env.*
+**/.env
+**/.env.*
 !.env.example
+!**/.env.example
 
 # ---------------------------------------------------------------------------
 # Dependências e artefatos de build (gerados localmente / pela CI)
