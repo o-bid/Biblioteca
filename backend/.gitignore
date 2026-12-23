@@ -1,0 +1,12 @@
+# Build
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+
+# Ambiente
+.env
+.env.*
+!.env.example
