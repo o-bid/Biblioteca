@@ -2,7 +2,7 @@
 
 Aplicação full-stack para gerenciamento de biblioteca, com **Spring Boot + Java + MySQL** no backend e **Angular** no frontend.
 
-O escopo atual cobre o **acervo de livros**, o **cadastro de leitores** e a **circulação básica** (empréstimo e devolução). Reservas, multas, renovação, autenticação e relatórios ainda são próximos passos.
+O escopo atual cobre **acervo de livros**, **leitores**, **circulação** (empréstimo e devolução), **multas**, **usuários com autenticação JWT** e **painel de indicadores**. Reservas, renovação e relatórios avançados ainda são próximos passos.
 
 ---
 
@@ -116,7 +116,8 @@ Gerenciamento-de-Biblioteca-backend/
 │   ├── src/main/resources/
 │   │   ├── db/migration/
 │   │   │   ├── V1__create_livros.sql
-│   │   │   └── V2__create_leitores_e_emprestimos.sql
+│   │   │   ├── V2__create_leitores_e_emprestimos.sql
+│   │   │   └── V3__create_usuarios_e_multas.sql
 │   │   └── application.properties
 │   ├── src/test/java/...
 │   ├── Dockerfile
@@ -151,11 +152,11 @@ Gerenciamento-de-Biblioteca-backend/
 
 ## Configuração do ambiente
 
-O projeto usa um arquivo `backend/.env` na **raiz**, não versionado, para configurações e credenciais locais. Nenhuma chave, senha ou credencial real deve ser colocada neste README nem no repositório.
+O projeto usa `backend/.env` (não versionado) para configurações e credenciais locais. É esse arquivo que o Spring (`spring-dotenv`), o Docker Compose e o proxy do frontend leem. O `.env.example` na raiz é apenas o modelo versionado, sem credenciais reais.
 
 ```powershell
-Copy-Item .env.example .env    # se .env.example existir no seu checkout
-notepad .env
+Copy-Item .env.example backend/.env
+notepad backend/.env
 ```
 
 > Se o `.env.example` não estiver disponível, crie o `backend/.env` manualmente usando apenas os nomes de variáveis da tabela abaixo. Os valores são definidos por você e permanecem somente no seu ambiente.
@@ -196,7 +197,7 @@ Com `SEED_FAKE_DATA=true`, o backend cria no primeiro start uma carga de exemplo
 
 ```powershell
 cd backend
-docker compose --env-file ../.env up -d --build
+docker compose up -d --build
 ```
 
 A primeira execução baixa dependências Maven/npm e pode demorar alguns minutos.
@@ -206,11 +207,11 @@ A primeira execução baixa dependências Maven/npm e pode demorar alguns minuto
 | Serviço | Endereço |
 |---|---|
 | Frontend | `http://localhost:4200` |
-| Backend | `http://localhost:8083` |
+| Backend (host) | `http://localhost:${BACKEND_PORT}` (padrão `8083`) |
 | MySQL (host) | `localhost:3308` |
 | MySQL (rede Docker) | `mysql:3306` |
 
-Dentro da rede Compose, o Nginx do frontend encaminha `/api/` para `http://backend:8083`. O navegador acessa apenas o frontend.
+Dentro da rede Compose, o backend sempre escuta na porta interna `8083` e o Nginx do frontend encaminha `/api/` para `http://backend:8083`. O navegador acessa apenas o frontend.
 
 ### Se as portas estiverem ocupadas
 
@@ -223,7 +224,7 @@ FRONTEND_PORT=4201
 
 ```powershell
 cd backend
-docker compose --env-file ../.env up -d --build
+docker compose up -d --build
 ```
 
 Resultado:
@@ -231,22 +232,22 @@ Resultado:
 - Frontend: `http://localhost:4201`
 - Backend: `http://localhost:8084`
 
-> O `SERVER_PORT` interno pode continuar `8083`. Dentro do contêiner, o backend escuta em `8083`; o Compose apenas publica essa porta no host como `BACKEND_PORT`.
+> Dentro do contêiner, o backend sempre escuta em `8083`. O Compose publica essa porta no host como `BACKEND_PORT` e o Nginx do frontend encaminha `/api/` para `http://backend:8083`.
 
 ### Comandos úteis
 
 ```powershell
 # status
-docker compose --env-file ../.env ps
+docker compose ps
 
 # logs
-docker compose --env-file ../.env logs -f backend mysql frontend
+docker compose logs -f backend mysql frontend
 
 # parar sem apagar dados
-docker compose --env-file ../.env down
+docker compose down
 
 # reconstruir apenas o backend
-docker compose --env-file ../.env up -d --build backend
+docker compose up -d --build backend
 ```
 
 > **Nunca use `down -v`** sem backup e confirmação: isso remove o volume e apaga os dados.
@@ -266,7 +267,7 @@ cd backend
 .\mvnw.cmd spring-boot:run
 ```
 
-Os valores de conexão e senha não são documentados aqui. Configure-os no seu ambiente local ou em `backend/.env`; o `spring-dotenv` lê o `backend/.env` do diretório de trabalho do backend. O `backend/.env` da raiz é lido pelo Compose e pelo proxy do frontend, não automaticamente pelo Spring.
+Os valores de conexão e senha não são documentados aqui. Configure-os em `backend/.env`; o `spring-dotenv` lê esse arquivo quando o backend roda com `backend` como diretório de trabalho. O Docker Compose (executado em `backend`) e o proxy do frontend também leem `backend/.env`.
 
 Se `8083` estiver ocupada, use `SERVER_PORT=8084` e mantenha `BACKEND_PORT=8084` no `backend/.env` para o proxy do frontend apontar para o lugar certo.
 
@@ -284,7 +285,7 @@ Abra `http://localhost:4200`. O comando executa:
 ng serve --proxy-config proxy.conf.js
 ```
 
-O proxy lê `BACKEND_PORT` do `backend/.env` da raiz e encaminha `/api` para `http://localhost:${BACKEND_PORT}`. Variáveis exportadas no terminal têm prioridade sobre o `backend/.env`.
+O proxy lê `BACKEND_PORT` de `backend/.env` (com fallback para um `.env` na raiz) e encaminha `/api` para `http://localhost:${BACKEND_PORT}`. Variáveis exportadas no terminal têm prioridade sobre os arquivos.
 
 ---
 
@@ -295,7 +296,8 @@ As migrations ficam em:
 ```text
 backend/src/main/resources/db/migration/
 ├── V1__create_livros.sql
-└── V2__create_leitores_e_emprestimos.sql
+├── V2__create_leitores_e_emprestimos.sql
+└── V3__create_usuarios_e_multas.sql
 ```
 
 `V1__create_livros.sql` cria a tabela `livros` com:
@@ -450,7 +452,7 @@ A resposta do login contém `token` (JWT), `expiraEm` e os dados do `usuario`. E
 Authorization: Bearer <token>
 ```
 
-- `POST /api/auth/login` e `POST /api/auth/cadastro` são públicos; todas as outras rotas `/api/**` exigem token válido.
+- Apenas `POST /api/auth/login` e `POST /api/auth/cadastro` são públicos; as demais rotas `/api/**` (incluindo `GET /api/auth/me`) exigem token válido.
 - `/api/usuarios/**` exige perfil `ADMIN`.
 - Token ausente, inválido ou expirado retorna `401`; perfil insuficiente retorna `403`.
 - O administrador inicial é criado no primeiro start a partir de `ADMIN_EMAIL` e `ADMIN_PASSWORD`.
@@ -534,11 +536,11 @@ Erros usam `ProblemDetail`; erros de validação incluem `fieldErrors`.
 
 ```powershell
 cd backend
-.\mvnw.cmd -Dtest="BibliotecaServiceTest,LeitorServiceTest,EmprestimoServiceTest,MultaServiceTest,UsuarioServiceTest,AuthServiceTest,DashboardServiceTest" test
+.\mvnw.cmd "-Dtest=*Test,!BlumenauApplicationTests" test
 .\mvnw.cmd -DskipTests compile
 ```
 
-Resultado atual: **33 testes, 0 falhas** (`BibliotecaServiceTest`, `LeitorServiceTest`, `EmprestimoServiceTest`, `MultaServiceTest`, `UsuarioServiceTest`, `AuthServiceTest` e `DashboardServiceTest`).
+Resultado atual: **36 testes, 0 falhas** (`BibliotecaServiceTest`, `LeitorServiceTest`, `EmprestimoServiceTest`, `MultaServiceTest`, `UsuarioServiceTest`, `AuthServiceTest`, `DashboardServiceTest` e `AdminSeederTest`).
 
 O `.\mvnw.cmd test` completo inclui `BlumenauApplicationTests.contextLoads`, que exige MySQL disponível. Rode-o com o banco ativo ou em um perfil de teste isolado.
 
@@ -592,8 +594,8 @@ Reinicie o backend/Docker e o `npm start`. O proxy lê o novo valor do `backend/
 O proxy não conseguiu falar com o backend. Confira:
 
 ```powershell
-docker compose --env-file ../.env ps
-docker compose --env-file ../.env logs backend
+docker compose ps
+docker compose logs backend
 ```
 
 O backend precisa estar pronto antes da requisição. Se estiver rodando localmente, confirme `SERVER_PORT` e `BACKEND_PORT`.
@@ -603,7 +605,7 @@ O backend precisa estar pronto antes da requisição. Se estiver rodando localme
 O Compose foi executado sem o `backend/.env` correto. Rode a partir de `backend`:
 
 ```powershell
-docker compose --env-file ../.env up -d --build
+docker compose up -d --build
 ```
 
 ### `Schema validation: missing table [livros]`
@@ -617,6 +619,16 @@ O Flyway não executou. Verifique:
 ### `Access denied for user` no MySQL
 
 As credenciais não correspondem ao volume existente. O volume guarda a senha criada na primeira inicialização. Para um banco novo, altere `MYSQL_VOLUME` no `backend/.env` e suba novamente; o volume antigo permanece intacto.
+
+### Login retorna `403` com "Cadastro pendente"
+
+O cadastro público (`POST /api/auth/cadastro`) cria o usuário como `BIBLIOTECARIO` **inativo** até a aprovação de um administrador. Entre com uma conta `ADMIN` (no primeiro start, as credenciais vêm de `ADMIN_EMAIL` e `ADMIN_PASSWORD` do `backend/.env`) e aprove o usuário na aba **Usuários** ou via API:
+
+```powershell
+curl -X PATCH "http://localhost:8084/api/usuarios/2/ativo?ativo=true" -H "Authorization: Bearer <token-admin>"
+```
+
+> Ajuste a porta para o seu `BACKEND_PORT`. O `AdminSeeder` só cria o administrador inicial se o e-mail ainda não existir; alterar `ADMIN_PASSWORD` depois não redefine a senha de um administrador já gravado. Use a tela de usuários para trocar a senha.
 
 ### `npm ci` falha no Docker por causa do lockfile
 

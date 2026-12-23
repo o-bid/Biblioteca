@@ -44,7 +44,7 @@ As listagens aceitam `page`, `size`, `sort` e `q`. Livros aceitam `categoria`; l
 ## Docker Compose
 
 ```powershell
-docker compose --env-file ../.env up -d --build
+docker compose up -d --build
 ```
 
 Requer Docker daemon. Banco `mysql:3306`, porta host `3308`; backend na porta publicada `BACKEND_PORT` (internamente `8083`). O `.env` da raiz define usuário/senha da aplicação e senha root separada.
@@ -57,8 +57,8 @@ FRONTEND_PORT=4201
 ```
 
 ```powershell
-docker compose --env-file ../.env up -d --build
-docker compose --env-file ../.env ps
+docker compose up -d --build
+docker compose ps
 ```
 
 Não use `--remove-orphans` neste projeto sem revisar: o nome do projeto Compose é derivado da pasta `backend` e pode coincidir com outro projeto.
