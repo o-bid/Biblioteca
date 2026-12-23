@@ -1,10 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// Lê o .env da raiz do projeto (se existir) para descobrir a porta do backend.
-// Variáveis de ambiente exportadas no terminal têm prioridade sobre o .env.
-function readRootEnv() {
-  const envPath = path.resolve(__dirname, '..', '.env');
+// Lê um arquivo .env simples (CHAVE=valor), ignorando comentários.
+function readEnvFile(envPath) {
   if (!fs.existsSync(envPath)) {
     return {};
   }
@@ -19,9 +17,16 @@ function readRootEnv() {
   return values;
 }
 
-const rootEnv = readRootEnv();
-const backendPort = process.env.BACKEND_PORT || rootEnv.BACKEND_PORT || '8083';
-const backendHost = process.env.BACKEND_HOST || rootEnv.BACKEND_HOST || 'localhost';
+// O backend lê backend/.env (spring-dotenv e Docker Compose). O proxy usa o mesmo
+// arquivo, com fallback para um .env na raiz do repositório.
+// Variáveis de ambiente exportadas no terminal têm prioridade sobre os arquivos.
+const backendEnv = readEnvFile(path.resolve(__dirname, '..', 'backend', '.env'));
+const rootEnv = readEnvFile(path.resolve(__dirname, '..', '.env'));
+const env = { ...rootEnv, ...backendEnv };
+
+const backendPort =
+  process.env.BACKEND_PORT || env.BACKEND_PORT || env.SERVER_PORT || '8083';
+const backendHost = process.env.BACKEND_HOST || env.BACKEND_HOST || 'localhost';
 
 module.exports = {
   '/api': {
