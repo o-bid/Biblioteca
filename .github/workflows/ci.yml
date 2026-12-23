@@ -30,8 +30,8 @@ jobs:
       - name: Compilar
         run: ./mvnw -B -DskipTests compile
 
-      - name: Testes unitários dos serviços
-        run: ./mvnw -B "-Dtest=*ServiceTest" test
+      - name: Testes unitários
+        run: ./mvnw -B "-Dtest=*Test,!BlumenauApplicationTests" test
 
   frontend:
     name: Frontend (Node 22)
